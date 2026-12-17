@@ -3,10 +3,6 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<meta name="description" content="汉字逐字拼音标注工具：内置中小学古诗文词库，多音字可逐字校对，一键导出 A4 PDF。纯前端处理，文本不上传。">
-<meta property="og:title" content="汉字拼音标注工具">
-<meta property="og:description" content="逐字拼音标注、多音字校订、A4 PDF 导出，打开即用。">
-<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='12' fill='%231a6fd4'/%3E%3Ctext x='32' y='45' font-size='34' text-anchor='middle' fill='%23fff' font-family='sans-serif'%3E拼%3C/text%3E%3C/svg%3E">
 <title>汉字拼音标注工具</title>
 <script src="https://cdn.jsdelivr.net/npm/pinyin-pro@3.26.0/dist/index.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/html2pdf.js@0.10.2/dist/html2pdf.bundle.min.js"></script>
@@ -650,7 +646,28 @@ var EXTRA_SRC = [
 ['日常', '馄{hún}饨{tun}'],
 ['日常', '蛤{gé}蜊'],
 ['日常', '卡{qiǎ}壳'],
-['日常', '会{kuài}计']
+['日常', '会{kuài}计'],
+// ===== 九、唱和义"和"读 hè；"氓"古义读 méng =====
+['唱和', '唱和{hè}'],
+['奉和', '奉和{hè}'],
+['酬和', '酬和{hè}'],
+['应和', '应和{hè}'],
+['倡和', '倡和{hè}'],
+['赓和', '赓和{hè}'],
+['和作', '和{hè}作', 1],
+['和诗', '和{hè}诗', 1],
+['和韵', '和{hè}韵', 1],
+['和答', '和{hè}答', 1],
+['和乐天', '和{hè}乐天', 1],
+['曲高和寡', '曲高和{hè}寡'],
+['一唱一和', '一唱一和{hè}'],
+['随声附和', '随声附和{hè}'],
+['七律·和郭沫若同志', '和{hè}郭沫若', 1],
+['七律·和郭沫若同志', '七律和{hè}郭沫若', 1],
+['七律·和郭沫若同志', '妖为{wéi}鬼蜮'],
+['愚氓', '愚氓{méng}'],
+['群氓', '群氓{méng}'],
+['氓', '氓{méng}之蚩蚩', 1]
 ];
 </script>
 <script>
@@ -1030,12 +1047,13 @@ var EXTRA_SRC = [
     ['常用词表', '折{shé}本买卖']
   ];
 
-  /* 解析 {读音} 标记为 { w: 篇名, c: 汉字串, r: {下标: 读音} }。
+  /* 解析 {读音} 标记为 { w: 篇名, c: 汉字串, r: {下标: 读音}, p: 前缀限定 }。
+     p=1 的条目仅当命中位置在段首时生效（用于“和X”这类多义字前缀词条，避免误伤）；
      长条目同时按原始标点切分出生成子句条目（含句读前后各 8 字的滚动窗口），
      保证用户只输入名句片段时也能命中 */
   var CLASSIC_DICT = (function () {
     var list = [];
-    var addEntry = function (work, raw) {
+    var addEntry = function (work, raw, prefix) {
       var chars = '';
       var reads = {};
       for (var i = 0; i < raw.length; i++) {
@@ -1051,13 +1069,14 @@ var EXTRA_SRC = [
         }
       }
       if (!Object.keys(reads).length) return; // 无读音标注的子句不必入库
-      list.push({ w: work, c: chars, r: reads });
+      list.push({ w: work, c: chars, r: reads, p: prefix ? 1 : 0 });
     };
     for (var n = 0; n < CLASSIC_SRC.length; n++) {
       var work = CLASSIC_SRC[n][0];
       var s = CLASSIC_SRC[n][1];
+      var prefix = CLASSIC_SRC[n][2];
       // 全句条目
-      addEntry(work, s);
+      addEntry(work, s, prefix);
       // 子句条目：按句读切分（长条目无标点时用滚动窗口）
       var parts = s.split(/[，。；！？、：]/);
       if (parts.length === 1) {
@@ -1098,7 +1117,7 @@ var EXTRA_SRC = [
                 cursor++;
               }
             }
-            addEntry(work, rawSub);
+            addEntry(work, rawSub, prefix);
           }
         }
       } else {
@@ -1106,17 +1125,17 @@ var EXTRA_SRC = [
           var seg = parts[p];
           if (seg.replace(/\{[^}]*\}/g, '').length < 4) continue; // 过短子句易误配，跳过
           if (seg.indexOf('{') < 0) continue; // 无读音标注的子句不重复入库
-          addEntry(work, seg);
+          addEntry(work, seg, prefix);
           // 含读音子句的相邻扩展（前后并入一句），处理标点在词库原文与用户输入中不一致的情况
           if (p > 0 && parts[p - 1].indexOf('{') >= 0) {
-            addEntry(work, parts[p - 1] + parts[p]);
+            addEntry(work, parts[p - 1] + parts[p], prefix);
           }
         }
       }
     }
     // 合并现代常用词修正表
-    // EXTRA_SRC 并入主循环（享受子句与滑窗切分）
-    for (var ci = 0; ci < EXTRA_SRC.length; ci++) { addEntry(EXTRA_SRC[ci][0], EXTRA_SRC[ci][1]); }
+    // EXTRA_SRC 并入主循环（享受子句与滑窗切分），第三位为前缀限定标记
+    for (var ci = 0; ci < EXTRA_SRC.length; ci++) { addEntry(EXTRA_SRC[ci][0], EXTRA_SRC[ci][1], EXTRA_SRC[ci][2]); }
     for (var ci = 0; ci < COMMON_SRC.length; ci++) {
       addEntry(COMMON_SRC[ci][0], COMMON_SRC[ci][1]);
     }
@@ -1144,7 +1163,7 @@ var EXTRA_SRC = [
     }
     // 诗词乐之后重放 EXTRA 整条，保证覆盖同名异读（如彭蠡 lǐ）
     for (var xi = 0; xi < EXTRA_SRC.length; xi++) {
-      addEntry(EXTRA_SRC[xi][0], EXTRA_SRC[xi][1]);
+      addEntry(EXTRA_SRC[xi][0], EXTRA_SRC[xi][1], EXTRA_SRC[xi][2]);
     }
     return list;
   })();
@@ -1167,6 +1186,37 @@ var EXTRA_SRC = [
       }
       for (var e = 0; e < CLASSIC_DICT.length; e++) {
         var d = CLASSIC_DICT[e];
+        if (d.p) {
+          // 前缀限定条目：命中位置必须在段首（含词条包含整段的反向命中，输入段也须位于词条首）
+          if (d.c.length > chars.length) {
+            var inputPosP = d.c.indexOf(chars);
+            if (inputPosP === 0) {
+              var appliedP = false;
+              for (var kp in d.r) {
+                if (!d.r.hasOwnProperty(kp)) continue;
+                var relP = Number(kp);
+                if (relP < pycs.length) {
+                  pycs[relP].querySelector('.rt').textContent = d.r[kp];
+                  pycs[relP].dataset.def = d.r[kp];
+                  pycs[relP].dataset.work = d.w;
+                  appliedP = true;
+                }
+              }
+              if (appliedP && !seen[d.w]) { seen[d.w] = 1; works.push(d.w); }
+            }
+          } else if (chars.indexOf(d.c) === 0) {
+            for (var kq in d.r) {
+              if (!d.r.hasOwnProperty(kq)) continue;
+              var elP = pycs[Number(kq)];
+              if (!elP) continue;
+              elP.querySelector('.rt').textContent = d.r[kq];
+              elP.dataset.def = d.r[kq];
+              elP.dataset.work = d.w;
+            }
+            if (!seen[d.w]) { seen[d.w] = 1; works.push(d.w); }
+          }
+          continue;
+        }
         if (d.c.length > chars.length) {
           // b) 词条比输入段长：检查词条是否包含整个输入段
           var inputPos = d.c.indexOf(chars);
