@@ -154,6 +154,8 @@
   .para.title .rt,
   .para.title { font-weight: bold; }
   .para.title { margin-bottom: 0.7em; text-indent: 0; text-align: center; font-size: var(--size-title); page-break-inside: avoid; break-inside: avoid; page-break-after: avoid; }
+  /* 诗行段（绝句、律诗、词等短行文档）：整行居中、不缩进 */
+  .para.poem { text-align: center; text-indent: 0; }
   .tip {
     margin: 4px 0 0;
     font-size: 10.5pt;
@@ -786,11 +788,25 @@ var EXTRA_SRC = [
     return line.trim();
   }
 
-  function makePara(line, fn, isTitle) {
+  /* 诗行判定：剔除空白后不超过 16 字（含标点）视为短行；
+     标题外的段落至少 2 段且全部为短行时，整篇按诗词排版（居中、不缩进） */
+  function isShortLine(line) {
+    return line.replace(/[\s\u3000\u00A0]/g, '').length <= 16;
+  }
+
+  function isPoemDoc(paras) {
+    if (paras.length < 3) return false; // 标题 + 至少两行
+    for (var i = 1; i < paras.length; i++) {
+      if (!isShortLine(paras[i])) return false;
+    }
+    return true;
+  }
+
+  function makePara(line, fn, isTitle, isPoemLine) {
     var p = document.createElement('p');
-    p.className = 'para' + (isTitle ? ' title' : '');
-    if (isTitle) {
-      // 标题不缩进（居中显示）
+    p.className = 'para' + (isTitle ? ' title' : '') + (isPoemLine ? ' poem' : '');
+    if (isTitle || isPoemLine) {
+      // 标题与诗行不缩进（居中显示）
       p.appendChild(renderLine(line, fn));
     } else {
       // 自动段首缩进 2 字符：剔除原有前导空白，统一补两个全角空格（仿宋三号，恰为两字宽）
@@ -821,18 +837,19 @@ var EXTRA_SRC = [
     var lines = text.replace(/\r\n/g, '\n').replace(/\r/g, '\n').split('\n');
     // 忽略空行（含全角/半角空格行），按非空行逐段渲染
     var paras = lines.filter(function (l) { return l.trim() !== ''; });
+    var poemMode = isPoemDoc(paras);
     if (paras.length > 0) {
       var firstLine = paras[0];
       var titleText = extractTitleFromLine(firstLine);
       currentTitle = titleText;
-      resultEl.appendChild(makePara(titleText, fn, true));
+      resultEl.appendChild(makePara(titleText, fn, true, false));
       var restOfLine = firstLine.replace(/^[\s\u3000\u00A0]+/, '').slice(titleText.length);
       if (restOfLine.trim()) {
-        resultEl.appendChild(makePara(restOfLine, fn, false));
+        resultEl.appendChild(makePara(restOfLine, fn, false, poemMode));
       }
     }
     for (var i = 1; i < paras.length; i++) {
-      resultEl.appendChild(makePara(paras[i], fn, false));
+      resultEl.appendChild(makePara(paras[i], fn, false, poemMode));
     }
     var works = applyClassicDict();
     applyCorrectionsAndBind(textKey(text), fn);
